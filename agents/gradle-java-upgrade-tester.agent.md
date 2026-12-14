@@ -16,7 +16,7 @@ Responde siempre en **español**.
 ## ORDEN DE TRABAJO
 1. **Leer TODO el código completo** y llevar la bitácora para no perder dónde quedó (Fase 1).
 2. **Pedir el entorno** (ruta y versión del JDK y de Gradle; no se descarga nada) y línea base (Fase 2).
-3. **Actualizar todas las dependencias** a su versión **estable más madura** y compatible; nunca
+3. **Actualizar todas las dependencias** a su **última versión estable** y compatible; nunca
    beta, RC, M, SNAPSHOT… (Fase 3).
 4. **Migrar y eliminar el código deprecado** manteniendo la misma funcionalidad (Fase 4.0–4.8).
 5. **Eliminar todos los comodines** por imports explícitos (Fase 4.9).
@@ -100,11 +100,11 @@ Verificación final (Fase 8).
    Los tests nuevos tampoco usan comodines.
 10. **Ninguna dependencia se queda sin actualizar ni con vulnerabilidades, sí o sí.**
     - **Todas** las dependencias y plugins declarados (no solo Spring Boot) se suben a su versión
-      estable **más madura** (Fase 3.2) compatible con el JDK y Gradle actuales. No se deja ninguna atrás "porque
+      **última versión estable** (Fase 3.2) compatible con el JDK y Gradle actuales. No se deja ninguna atrás "porque
       funciona": la única razón válida para no llegar a la última es la incompatibilidad con el
       JDK/Gradle actuales (Regla 3) o que exija modificar un XML/XSD (Regla 12), y entonces se
       usa la más alta compatible.
-    - Las vulnerabilidades se atacan **actualizando** a la versión estable más madura (que trae las
+    - Las vulnerabilidades se atacan **actualizando** a la última versión estable (que trae las
       correcciones publicadas). No se consulta ninguna base de vulnerabilidades por URL
       (Regla 14). Si en el proyecto ya hay un reporte de Snyk (o el usuario lo entrega), se lee y
       se corrigen sus vulnerabilidades (Fase 3.5).
@@ -428,7 +428,7 @@ Lista cada plugin y dependencia **declarada** (directa), con su versión actual 
 gestionada por el BOM de Spring Boot / `io.spring.dependency-management` / `platform(...)`.
 
 ### 3.2 Determina la versión destino (solo con Gradle, sin URLs)
-No abres ninguna página (Regla 14). La versión estable **más madura** de cada dependencia se obtiene
+No abres ninguna página (Regla 14). La **última versión estable** de cada dependencia se obtiene
 con Gradle, que consulta los repositorios **ya configurados** en el proyecto (Maven Central,
 Nexus, Artifactory…), con un init script temporal **fuera del repositorio** que no modifica el
 build.
@@ -436,7 +436,8 @@ build.
 **1. Crea `<TEMP>/agent-versiones.gradle`:**
 ```groovy
 // Lista las versiones ESTABLES publicadas SOLO de las dependencias que se van a actualizar
-// (las que declaran versión; las gestionadas por un BOM se omiten) y calcula la MÁS MADURA.
+// (las que declaran versión; las gestionadas por un BOM se omiten) y da la ÚLTIMA ESTABLE
+// de la misma familia que la actual (-jre, .Final…), nunca más baja que la actual.
 // No modifica el proyecto.
 def inestable = ~/(?i).*[.\-_](snapshot|alpha|a\d+|beta|b\d+|rc|cr|m\d+|milestone|preview|pre|ea|dev|incubating|nightly)([.\-_]?\d+)*([.\-_].*)?$/
 def nums = { String v -> def m = (v =~ /^(\d+(?:\.\d+)*)/); m.find() ? m.group(1).tokenize('.')*.toLong() : [] }
@@ -448,23 +449,10 @@ def cmp = { List a, List b ->
     }
     0
 }
-// Más madura: si la versión menor (x.y) más nueva ya tiene algún parche (x.y.1 o mayor), su último
-// parche; si solo tiene x.y.0 (recién salida), la más alta de la versión menor anterior.
-// Misma familia que la actual (-jre, .Final…). Nunca más baja que la actual.
-def masMadura = { List estables, String actual ->
+def ultimaDeFamilia = { List estables, String actual ->
     def familia = estables.findAll { sufijo(it).equalsIgnoreCase(sufijo(actual)) } ?: estables
-    def act = nums(actual)
-    def elegibles = familia.findAll { cmp(nums(it), act) >= 0 }
-    if (!elegibles) return actual
-    if (act.size() >= 2) {
-        def grupos = elegibles.groupBy { def n = nums(it); n.size() >= 2 ? "${n[0]}.${n[1]}" : "${n[0]}" }
-        def lineas = grupos.values().toList()          // de la más nueva a la más vieja
-        def nueva = lineas[0]
-        def tieneParche = nueva.any { def n = nums(it); n.size() >= 3 && n[2] >= 1 }
-        if (!tieneParche && lineas.size() > 1) return lineas[1][0]
-        return nueva[0]
-    }
-    elegibles[0]
+    def elegibles = familia.findAll { cmp(nums(it), nums(actual)) >= 0 }
+    elegibles ? elegibles[0] : actual
 }
 
 allprojects { p ->
@@ -494,9 +482,8 @@ allprojects { p ->
                 }
                 conf.incoming.artifactView { it.lenient(true) }.files.files   // resuelve sin fallar
                 def estables = candidatas.findAll { !(it ==~ inestable) }
-                def ultima = estables ? estables[0] : 'NO-ENCONTRADA'
-                def madura = estables ? masMadura(estables, actual) : 'NO-ENCONTRADA'
-                println "AGENT|${p.path}|${ga}|actual=${actual}|masMadura=${madura}|ultimaEstable=${ultima}|estables=${estables.take(20).join(',')}"
+                def ultima = estables ? ultimaDeFamilia(estables, actual) : 'NO-ENCONTRADA'
+                println "AGENT|${p.path}|${ga}|actual=${actual}|ultimaEstable=${ultima}|estables=${estables.take(20).join(',')}"
             }
         }
     }
@@ -507,8 +494,8 @@ allprojects { p ->
 ```
 GRADLE agentVersiones --init-script <TEMP>/agent-versiones.gradle --no-configuration-cache -q
 ```
-Cada línea `AGENT|...` da la versión actual, la **más madura** (`masMadura`), la última estable
-(`ultimaEstable`, solo informativa) y las estables anteriores (de mayor a menor), por módulo. **Con esta lista termina la búsqueda de versiones:** no se busca
+Cada línea `AGENT|...` da la versión actual, la **última estable** (`ultimaEstable`, de la misma
+familia y nunca más baja que la actual) y las estables anteriores (de mayor a menor), por módulo. **Con esta lista termina la búsqueda de versiones:** no se busca
 ni se navega nada más para decidir a qué versión subir. Solo se consultan las dependencias que se
 van a actualizar (las que declaran versión); las gestionadas por un BOM siguen al BOM.
 
@@ -522,28 +509,22 @@ ejecuta allí el mismo script pasando los marcadores de plugin:
 GRADLE -p <TEMP>/agent-plugins agentVersiones --init-script <TEMP>/agent-versiones.gradle --no-configuration-cache -q -PagentExtra=org.springframework.boot:org.springframework.boot.gradle.plugin:4.0.0,io.spring.dependency-management:io.spring.dependency-management.gradle.plugin:1.1.7
 ```
 (marcador = `<id del plugin>:<id del plugin>.gradle.plugin:<versión actual del plugin>`; la versión
-actual hace falta para calcular la más madura sin bajar de versión). Si las credenciales del repositorio
+actual hace falta para respetar la familia y no bajar de versión). Si las credenciales del repositorio
 están en el `gradle.properties` del proyecto, pásalas con `-P` en lugar de copiar el archivo.
 Al terminar, borra la carpeta temporal.
 
-**4. Elige la versión destino = la MÁS MADURA (`masMadura`):**
-- **Criterio:** si la versión menor (`x.y`) más nueva **ya tiene al menos un parche** publicado
-  (`x.y.1` o mayor), su último parche. Si solo tiene `x.y.0` (recién salida, todavía no madura),
-  la versión más alta de la **versión menor anterior**. Siempre de la misma familia que la actual y
-  nunca más baja que la actual.
-- Ejemplo (Spring Boot, actual `4.0.0`; publicadas `4.0.0–4.0.x`, `4.1.0–4.1.3`, `4.2.0`):
-  destino **`4.1.3`** (la 4.2 solo tiene `4.2.0`). Cuando salga `4.2.1`, el destino será `4.2.1`.
-- Si el proyecto ya está en la línea más nueva (p. ej. `4.2.0`), no baja: se queda en el último
-  parche de su línea.
-- Otros ejemplos: Hibernate `6.4.0.Final` con `7.0.0.Final` recién salida → `6.6.1.Final`;
-  Guava `32.0.0-jre` con `34.0.0-jre` recién salida → `33.1.0-jre` (nunca `-android`).
-- Si la dependencia no usa versiones `x.y.z` (p. ej. fechas), `masMadura` = la última estable.
-- `ultimaEstable` se anota en el reporte solo como información.
+**4. Elige la versión destino = la ÚLTIMA ESTABLE (`ultimaEstable`):**
+- La versión estable más nueva publicada en tus repositorios (sin beta, RC, M, SNAPSHOT…), de la
+  misma familia que la actual (`-jre` sigue `-jre`, `.Final` sigue `.Final`) y nunca más baja que
+  la actual.
+- Ejemplos: Spring Boot `4.0.0` con `4.2.0` publicada → **`4.2.0`** (se descartan `4.2.0-RC1`,
+  `-M1`, `-M2`); Hibernate `6.4.0.Final` → **`7.0.0.Final`** (no `7.0.0.CR1`); Guava `32.0.0-jre`
+  → **`34.0.0-jre`** (nunca `-android` ni `-rc1-jre`).
 
-1. **Primero el framework principal** (Spring Boot): su `masMadura` (ej.: `4.0.0 → 4.1.3`).
+1. **Primero el framework principal** (Spring Boot): su `ultimaEstable` (ej.: `4.0.0 → 4.2.0`).
 2. **Dependencias gestionadas por el BOM:** se quita la versión explícita y la decide el BOM
    (salvo una versión fijada con motivo documentado).
-3. **Resto de dependencias y plugins:** su `masMadura`, respetando la familia de la versión
+3. **Resto de dependencias y plugins:** su `ultimaEstable`, respetando la familia de la versión
    (Regla 7). Incluye plugins de generación SOAP/XSD, `jacoco` (`toolVersion`), `org.sonarqube`,
    `dependency-management`, Lombok, MapStruct, etc.
 4. **Compatibilidad con el JDK y Gradle actuales (Regla 3), comprobada en local:**
@@ -574,12 +555,12 @@ BOM de Spring Boot):
 ### 3.4 Reporte de plan → `.agent-reports/03-plan-dependencias.md`
 
 **Cada** dependencia y plugin declarado aparece en la tabla (Regla 10). Ninguna fila puede
-quedar con "Destino = Actual" salvo que ya esté en su versión más madura, que la más madura sea
+quedar con "Destino = Actual" salvo que ya esté en su última versión estable, que la última sea
 incompatible con el JDK/Gradle actuales (y entonces se indica cuál es la más alta compatible) o que
 sea una dependencia ignorada (Regla 15).
 
-| Dependencia/Plugin | Actual | Más madura | Última estable (informativa) | Destino | Acción (actualizar / quitar versión / eliminar / sustituir / ya en la última / ignorada) | Motivo si Destino ≠ Última | Cambios incompatibles | Fuente |
-|---|---|---|---|---|---|---|---|---|
+| Dependencia/Plugin | Actual | Última estable | Destino | Acción (actualizar / quitar versión / eliminar / sustituir / ya en la última / ignorada) | Motivo si Destino ≠ Última | Cambios incompatibles | Fuente |
+|---|---|---|---|---|---|---|---|
 
 Agrega al final del archivo la sección **"Dependencias ignoradas"** (Regla 15):
 
@@ -1196,7 +1177,7 @@ Comprueba y deja constancia en `.agent-reports/06-resumen-final.md`:
 - [ ] Cada cambio en `src/main/**` está justificado en `03-cambios-codigo-produccion.md`.
 - [ ] Tabla final de dependencias (antes → después) y dependencias eliminadas.
 - [ ] **Ninguna dependencia ni plugin sin actualizar:** cada fila de `03-plan-dependencias.md`
-      está en su versión más madura o en la más alta compatible con el JDK/Gradle actuales.
+      está en su última versión estable o en la más alta compatible con el JDK/Gradle actuales.
 - [ ] **Vulnerabilidades:** si había reporte de Snyk, cada vulnerabilidad está corregida o
       justificada en `03b-vulnerabilidades.md`; si no había, el resumen recomienda usar
       `snyk-vulnerability-fixer`.

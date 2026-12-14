@@ -30,7 +30,7 @@ Colección de agentes personalizados (custom agents) para GitHub Copilot.
 ### Qué hace (en este orden)
 1. **Lee todo el código completo**, de la primera a la última línea, y lleva una bitácora para no perder dónde se quedó. Documenta la funcionalidad de producción y hace inventario de SOAP (todos los generadores y carpetas) y de acceso a base de datos.
 2. **Pide el entorno:** ruta y versión del JDK y de Gradle, y las verifica. No los descarga ni los actualiza. Guarda una línea base.
-3. **Actualiza todas las dependencias** y plugins a su versión **estable más madura** y compatible (nunca beta, RC, M, SNAPSHOT…), usando solo Gradle y tus repositorios configurados, **sin abrir URLs**. Si la versión menor más nueva acaba de salir (solo `x.y.0`), se queda en la anterior. Las dependencias que no puede conocer las **ignora y te avisa el motivo**.
+3. **Actualiza todas las dependencias** y plugins a su **última versión estable** y compatible (nunca beta, RC, M, SNAPSHOT…), usando solo Gradle y tus repositorios configurados, **sin abrir URLs**. Las dependencias que no puede conocer las **ignora y te avisa el motivo**.
 4. **Migra y elimina el código deprecado** manteniendo la misma funcionalidad (por ejemplo, Jackson 2 → 3), migra propiedades renombradas y revisa a fondo la persistencia.
 5. **Elimina los imports con comodín** (`*`) por imports explícitos, comprobando que el bytecode quede idéntico.
 6. **Agrega las dependencias de test** que hagan falta (solo en `testImplementation`/`testRuntimeOnly`).
