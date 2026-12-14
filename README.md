@@ -6,7 +6,6 @@ Colección de agentes personalizados (custom agents) para GitHub Copilot.
 
 | Agente | Para qué sirve |
 |---|---|
-| [`gradle-java-upgrade-tester`](agents/gradle-java-upgrade-tester.agent.md) | **Solo Java.** Lee todo el proyecto Java con Gradle, elimina el código deprecado y los imports con comodín, agrega las dependencias de test necesarias, genera pruebas unitarias y configura JaCoCo y Sonar excluyendo lo no testeado y todo el SOAP generado, **sin cambiar la funcionalidad de producción ni actualizar dependencias**. |
 | [`snyk-vulnerability-fixer`](agents/snyk-vulnerability-fixer.agent.md) | Lee los reportes de Snyk y todo el build de Gradle, te muestra a qué versión subirá cada dependencia vulnerable y, cuando lo apruebas, aplica las correcciones **sin cambiar la funcionalidad de producción**. |
 
 ## Cómo instalar un agente
@@ -16,54 +15,10 @@ Colección de agentes personalizados (custom agents) para GitHub Copilot.
    tu-proyecto/
    └── .github/
        └── agents/
-           └── gradle-java-upgrade-tester.agent.md
+           └── snyk-vulnerability-fixer.agent.md
    ```
 2. Abre Copilot Chat en tu IDE (VS Code, IntelliJ o Eclipse).
 3. Elige el agente en el selector de agentes del chat.
-
----
-
-## gradle-java-upgrade-tester
-
-> ⚠️ **Solo funciona con proyectos en Java** que usan Gradle. Las pruebas que genera son en Java (JUnit 5, Mockito, AssertJ). No es para proyectos en otros lenguajes (Kotlin, Scala, Groovy) ni para proyectos con Maven.
-
-### Qué hace (en este orden)
-1. **Lee todo el código completo**, de la primera a la última línea, y lleva una bitácora para no perder dónde se quedó. Documenta la funcionalidad de producción y hace inventario de SOAP (todos los generadores y carpetas) y de acceso a base de datos.
-2. **Pide el entorno:** la ruta y la versión del JDK y de Gradle, y las verifica. No los descarga ni los actualiza. Guarda una línea base.
-3. **Elimina el código deprecado** con un reemplazo que exista en las versiones actuales y mantenga la misma funcionalidad.
-4. **Elimina los imports con comodín** (`*`) por imports explícitos, comprobando que el bytecode quede idéntico.
-5. **Agrega las dependencias de test** que hagan falta (solo en `testImplementation`/`testRuntimeOnly`, versiones estables).
-6. **Crea los tests** (JUnit 5, Mockito, AssertJ) para todo lo que tiene lógica. Si un test falla, modifica **el test**, nunca el código de producción.
-7. **JaCoCo:** excluye lo que no se testea y **todo** el código SOAP generado; revisa el reporte real una y otra vez hasta que no quede **ninguna** clase SOAP generada.
-8. **`sonar-project.properties`:** excluye lo mismo que JaCoCo, sí o sí, y el SOAP generado también del escaneo.
-9. **Verificación final:** build completo y una lista de comprobación.
-
-### Reglas principales
-- No altera la funcionalidad de producción.
-- **No actualiza ninguna dependencia ni plugin** (solo agrega dependencias de test).
-- No descarga ni actualiza el JDK ni Gradle.
-- **Nunca hace commit ni push:** todo queda en tu copia local para que lo revises.
-- **Nunca modifica archivos XML, XSD, WSDL ni XJB.**
-- **No abre URLs:** estudia las APIs con el código local que descarga Gradle.
-- Los tests se adaptan al código, nunca al revés.
-- Lee todo el código completo; si se pierde, se recupera con su bitácora y continúa.
-- Documenta todo en `.agent-reports/`. La bitácora queda excluida en `.gitignore`.
-
-### Requisitos
-- JDK y Gradle instalados localmente.
-- Acceso al repositorio de dependencias configurado en el proyecto (para compilar y, si hace falta, agregar dependencias de test). Sin acceso, trabaja en modo `--offline` con lo que haya en caché.
-- Para vulnerabilidades o actualización de dependencias, usa el agente `snyk-vulnerability-fixer` con un reporte de Snyk.
-
-### Para reiniciarlo desde cero
-Borra la carpeta `.agent-reports/` (incluida la bitácora) y los archivos temporales `agent-*` de la carpeta temporal del sistema; si no, el agente continúa donde se quedó.
-
-### Recomendaciones de uso
-- Úsalo en tu IDE, no como agente en la nube de GitHub.com, porque ese hace commit automáticamente.
-- Trabaja en una rama limpia (`git status` sin cambios antes de empezar).
-- En VS Code, sube el ajuste `chat.agent.maxRequests` para proyectos grandes.
-- Al terminar, revisa `git diff`, `.agent-reports/03-cambios-codigo-produccion.md` y `.agent-reports/05-hallazgos.md` antes de hacer commit.
-
-> ⚠️ Revisa siempre los cambios antes de confirmarlos. El agente documenta lo que no pudo verificar sin ejecutar la aplicación en la sección **"Verificar en ambiente"** de `05-hallazgos.md`.
 
 ---
 
