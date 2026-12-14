@@ -6,7 +6,7 @@ Colección de agentes personalizados (custom agents) para GitHub Copilot.
 
 | Agente | Para qué sirve |
 |---|---|
-| [`gradle-java-upgrade-tester`](agents/gradle-java-upgrade-tester.agent.md) | Analiza un proyecto Java con Gradle, actualiza todas sus dependencias a la última versión compatible, corrige vulnerabilidades, elimina código deprecado y genera pruebas unitarias con JaCoCo y Sonar, **sin cambiar la funcionalidad de producción**. |
+| [`gradle-java-upgrade-tester`](agents/gradle-java-upgrade-tester.agent.md) | **Solo Java.** Analiza un proyecto Java con Gradle, actualiza todas sus dependencias a la última versión compatible, corrige vulnerabilidades, elimina código deprecado y genera pruebas unitarias con JaCoCo y Sonar, **sin cambiar la funcionalidad de producción**. |
 | [`snyk-vulnerability-fixer`](agents/snyk-vulnerability-fixer.agent.md) | Lee los reportes de Snyk y todo el build de Gradle, te muestra a qué versión subirá cada dependencia vulnerable y, cuando lo apruebas, aplica las correcciones **sin cambiar la funcionalidad de producción**. |
 
 ## Cómo instalar un agente
@@ -24,6 +24,8 @@ Colección de agentes personalizados (custom agents) para GitHub Copilot.
 ---
 
 ## gradle-java-upgrade-tester
+
+> ⚠️ **Solo funciona con proyectos en Java** que usan Gradle. Las pruebas que genera son en Java (JUnit 5, Mockito, AssertJ). No es para proyectos en otros lenguajes (Kotlin, Scala, Groovy) ni para proyectos con Maven.
 
 ### Qué hace
 1. **Entorno:** pide la ruta y versión del JDK y de Gradle y las verifica. No los descarga ni los actualiza.
