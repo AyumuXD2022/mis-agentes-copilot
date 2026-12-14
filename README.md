@@ -7,6 +7,7 @@ Colección de agentes personalizados (custom agents) para GitHub Copilot.
 | Agente | Para qué sirve |
 |---|---|
 | [`java-deprecated-cleaner`](agents/java-deprecated-cleaner.agent.md) | **Solo Java + Gradle.** Hace una sola cosa: actualiza el **código Java** deprecado o reemplazado por una API nueva (p. ej. `RestTemplate` → `RestClient`) con reemplazos que ya existen en las versiones actuales, **sin cambiar la funcionalidad de producción ni actualizar dependencias**. |
+| [`java-wildcard-imports-cleaner`](agents/java-wildcard-imports-cleaner.agent.md) | **Solo Java + Gradle.** Hace una sola cosa: reemplaza los imports con comodín (`*`) por imports explícitos, comprobando que el bytecode quede **idéntico**. |
 | [`snyk-vulnerability-fixer`](agents/snyk-vulnerability-fixer.agent.md) | Lee los reportes de Snyk y todo el build de Gradle, te muestra a qué versión subirá cada dependencia vulnerable y, cuando lo apruebas, aplica las correcciones **sin cambiar la funcionalidad de producción**. |
 
 ## Cómo instalar un agente
@@ -42,6 +43,25 @@ Colección de agentes personalizados (custom agents) para GitHub Copilot.
 - **No abre URLs:** estudia las APIs con el código local que descarga Gradle.
 - Los `@Deprecated` propios del proyecto no se borran; solo se migran sus usos internos.
 - Documenta todo en `.agent-reports/deprecados/`. **La bitácora nunca se sube:** queda excluida en `.gitignore` y el agente comprueba al final que git la ignora.
+
+---
+
+## java-wildcard-imports-cleaner
+
+> ⚠️ **Solo para proyectos en Java con Gradle.** Hace **una sola cosa**: quitar los imports con comodín.
+
+### Qué hace (en este orden)
+1. **Lee todo el código completo**, de la primera a la última línea, con una bitácora para no perder dónde se quedó, y lista todos los comodines.
+2. **Pide el entorno:** la ruta y la versión del JDK y de Gradle, sin descargar nada. Compila y guarda una copia del bytecode.
+3. **Reemplaza cada comodín** (`import x.*;` e `import static x.Clase.*;`) solo por los imports que el archivo usa de verdad, comprobando en el código del proyecto o en el JAR de la versión exacta que cada clase existe, y respetando a qué clase apunta hoy cada nombre.
+4. **Verifica** con `javap` que el bytecode de todas las clases es idéntico y que no queda ningún comodín.
+
+### Reglas principales
+- Solo cambia líneas `import` en archivos `.java`: nada de lógica, formato ni otros archivos.
+- No toca el código generado ni archivos XML, XSD, WSDL o XJB.
+- No actualiza dependencias, plugins, JDK ni Gradle, y no abre URLs.
+- **Nunca hace commit ni push.**
+- Documenta todo en `.agent-reports/comodines/`. **La bitácora nunca se sube:** queda excluida en `.gitignore`.
 
 ---
 
