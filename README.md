@@ -27,13 +27,13 @@ Colección de agentes personalizados (custom agents) para GitHub Copilot.
 
 > ⚠️ **Solo funciona con proyectos en Java** que usan Gradle. Las pruebas que genera son en Java (JUnit 5, Mockito, AssertJ). No es para proyectos en otros lenguajes (Kotlin, Scala, Groovy) ni para proyectos con Maven.
 
-### Qué hace
-1. **Entorno:** pide la ruta y versión del JDK y de Gradle y las verifica. No los descarga ni los actualiza.
-2. **Análisis:** lee **todo** el código completo, documenta la funcionalidad de producción, hace inventario de SOAP y de acceso a base de datos, y guarda una línea base.
-3. **Imports:** reemplaza los imports con comodín (`*`) por imports explícitos, comprobando que el bytecode quede idéntico.
-4. **Dependencias:** actualiza **todas** las dependencias y plugins a la última versión compatible (por ejemplo, Spring Boot 4.1.x → 4.2.x, Jackson 2 → 3) y corrige vulnerabilidades (CVE) consultando OSV.
-5. **Migración:** adapta el código sin cambiar la funcionalidad, migra propiedades renombradas, revisa a fondo la persistencia y elimina el código deprecado.
-6. **Tests:** genera pruebas unitarias (JUnit 5, Mockito, AssertJ) para todo lo que tiene lógica. Si un test falla, **no** modifica el código de producción.
+### Qué hace (en este orden)
+1. **Lee todo el código completo**, de la primera a la última línea, y lleva una bitácora para no perder dónde se quedó. Documenta la funcionalidad de producción y hace inventario de SOAP y de acceso a base de datos.
+2. **Pide el entorno:** ruta y versión del JDK y de Gradle, y las verifica. No los descarga ni los actualiza. Guarda una línea base.
+3. **Actualiza todas las dependencias** y plugins a su última versión **estable** y compatible (nunca beta, RC, M, SNAPSHOT…), usando solo Gradle y tus repositorios configurados, **sin abrir URLs**. Las dependencias que no puede conocer (internas, JAR locales, versionado poco claro) las **ignora y te avisa el motivo**.
+4. **Migra y elimina el código deprecado** manteniendo la misma funcionalidad (por ejemplo, Jackson 2 → 3), migra propiedades renombradas y revisa a fondo la persistencia.
+5. **Elimina los imports con comodín** (`*`) por imports explícitos, comprobando que el bytecode quede idéntico.
+6. **Crea los tests** (JUnit 5, Mockito, AssertJ) para todo lo que tiene lógica, agregando las dependencias de test que hagan falta (solo en `testImplementation`/`testRuntimeOnly`). Si un test falla, **no** modifica el código de producción.
 7. **JaCoCo y Sonar:** excluye el código SOAP generado, el acceso a base de datos y la configuración, a partir de `sonar-project.properties`.
 8. **Verificación final:** build completo y una lista de comprobación.
 
@@ -42,14 +42,19 @@ Colección de agentes personalizados (custom agents) para GitHub Copilot.
 - No descarga ni actualiza el JDK ni Gradle.
 - **Nunca hace commit ni push:** todo queda en tu copia local para que lo revises.
 - **Nunca modifica archivos XML, XSD, WSDL ni XJB.**
+- **No abre URLs:** solo Gradle accede a los repositorios configurados.
+- Solo versiones estables; las dependencias desconocidas se ignoran y se informan.
 - Los tests se adaptan al código, nunca al revés.
 - Lee todo el código completo; si se pierde, se recupera con su bitácora y continúa.
 - Documenta todo en `.agent-reports/`. Las bitácoras internas quedan excluidas en `.gitignore`.
 
 ### Requisitos
 - JDK y Gradle instalados localmente.
-- Acceso al repositorio de dependencias (Maven Central o Nexus/Artifactory). Sin acceso, trabaja en modo `--offline`.
-- Salida a internet hacia `api.osv.dev` para la revisión de vulnerabilidades.
+- Acceso al repositorio de dependencias (Maven Central o Nexus/Artifactory) configurado en el proyecto. Sin acceso, trabaja en modo `--offline` con lo que haya en caché.
+- Para revisar vulnerabilidades, usa un reporte de Snyk con el agente `snyk-vulnerability-fixer` (este agente no consulta bases de vulnerabilidades por internet).
+
+### Para reiniciarlo desde cero
+Borra la carpeta `.agent-reports/` (incluida la bitácora) y los archivos temporales `agent-*` de la carpeta temporal del sistema; si no, el agente continúa donde se quedó.
 
 ### Recomendaciones de uso
 - Úsalo en tu IDE, no como agente en la nube de GitHub.com, porque ese hace commit automáticamente.
