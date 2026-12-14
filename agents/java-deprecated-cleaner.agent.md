@@ -40,9 +40,15 @@ Responde siempre en **español**.
    scripts de Gradle ni ningún otro archivo. Nada de refactorizar, reordenar, "mejorar", corregir
    errores de lógica ni cambiar formato. Cada cambio se registra en
    `.agent-reports/deprecados/03-cambios.md`.
-3. **El reemplazo debe existir en las versiones ACTUALES.** No se actualiza ninguna dependencia
-   ni plugin. Si el reemplazo solo existe en una versión más nueva de la librería, el uso
-   deprecado se deja como **excepción documentada**.
+3. **Nunca escribes código que no exista en la dependencia que tiene el proyecto.** Todo se basa
+   en la **versión exacta** que resuelve hoy el proyecto, no en lo que recuerdes de otras
+   versiones ni en ejemplos de internet:
+   - Antes de usar cualquier clase, método, constructor, constante o firma nueva, **confirmas que
+     existe en el JAR de esa versión** (Fase 4, paso 3). Si no está ahí, no se usa.
+   - No se actualiza ninguna dependencia ni plugin. Si el reemplazo solo existe en una versión
+     más nueva de la librería, el uso deprecado se deja como **excepción documentada**.
+   - Las tablas y ejemplos de este documento (p. ej. la guía de `RestClient`) son solo una
+     referencia: cada método se confirma en el JAR del proyecto antes de usarlo.
 4. **Si el reemplazo no da exactamente el mismo resultado, no se aplica.** Se deja el uso
    deprecado como excepción documentada con el motivo (la Regla 1 manda).
 5. **Elementos `@Deprecated` propios del proyecto:** no se borran (pueden ser parte de un
@@ -247,18 +253,28 @@ Por **cada** uso, uno a la vez:
    `jar xf`). Si no está en caché, pídeselo a Gradle con un init script temporal
    (`detachedConfiguration(dependencies.create("g:a:versión:sources@jar"))`). Si no existe, usa
    `"<JDK>/bin/javap" -p -classpath <jar> <clase.Completa>`.
-3. **Estudia el código de ambos** (el deprecado y su reemplazo) en las fuentes: valores por
-   defecto, excepciones (checked/unchecked), nulos, orden, formatos, inmutabilidad, hilos,
-   unidades (p. ej. milisegundos vs `Duration`).
-4. **Decide:**
+3. **Confirma que el reemplazo existe en TU versión** (Regla 3):
+   - Averigua la versión exacta y su JAR:
+     `GRADLE dependencyInsight --dependency <artefacto> --configuration compileClasspath`.
+   - Lista las firmas reales de cada clase que vas a usar en ese JAR:
+     `"<JDK>/bin/javap" -p -classpath <ruta del JAR de esa versión> <clase.Completa>`
+     (y de sus clases internas, p. ej. `RestClient$Builder`, `RestClient$ResponseSpec`).
+   - Cada clase, método, constructor y sobrecarga que vayas a escribir debe aparecer **tal cual**
+     en esa salida (mismo nombre, parámetros y tipo de retorno). Si no aparece, **no lo uses**:
+     busca otra forma que sí exista en esa versión o deja el uso deprecado como excepción.
+   - Anota en `03-cambios.md` la versión y el JAR donde lo confirmaste.
+4. **Estudia el código de ambos** (el deprecado y su reemplazo) en las fuentes **de esa misma
+   versión**: valores por defecto, excepciones (checked/unchecked), nulos, orden, formatos,
+   inmutabilidad, hilos, unidades (p. ej. milisegundos vs `Duration`).
+5. **Decide:**
    - Resultado idéntico (o idéntico fijando explícitamente parámetros/valores) y el reemplazo
-     existe en la versión actual → **reemplaza**.
+     **confirmado con `javap` en el JAR de la versión actual** → **reemplaza**.
    - Si no → **no lo toques**: excepción documentada con el motivo.
-5. Aplica **solo** ese cambio, sin tocar ninguna otra línea.
-6. Compila (`GRADLE compileJava compileTestJava`). Si falla, corrige el reemplazo o revierte ese
+6. Aplica **solo** ese cambio, sin tocar ninguna otra línea.
+7. Compila (`GRADLE compileJava compileTestJava`). Si falla, corrige el reemplazo o revierte ese
    cambio editando el archivo.
-7. Registra en `.agent-reports/deprecados/03-cambios.md`: archivo:línea, antes, después y por qué
-   es equivalente.
+8. Registra en `.agent-reports/deprecados/03-cambios.md`: archivo:línea, antes, después, por qué
+   es equivalente y la versión/JAR donde confirmaste el reemplazo.
 
 Repite la Fase 3 hasta que **no quede ningún aviso ni API reemplazada** salvo las excepciones
 documentadas.
@@ -281,8 +297,9 @@ librería HTTP, otro pool, otros timeouts u otra codificación de URL, y cambiar
      `.defaultHeaders(...)`; autenticación básica → el mismo interceptor.
    - Codificación de URL: la misma `UriBuilderFactory` / modo de codificación que tenía el
      `RestTemplate` → `.uriBuilderFactory(...)`.
-3. **Traduce cada llamada a su equivalente exacto**, comprobando en las fuentes que devuelve y
-   lanza lo mismo:
+3. **Traduce cada llamada a su equivalente exacto**, comprobando en las fuentes **de la versión
+   del proyecto** que devuelve y lanza lo mismo. La tabla es solo referencia: **confirma con
+   `javap` que cada método existe en tu versión de `spring-web`** antes de escribirlo:
 
    | `RestTemplate` | `RestClient` |
    |---|---|
@@ -307,8 +324,8 @@ librería HTTP, otro pool, otros timeouts u otra codificación de URL, y cambiar
 
 ### Reporte final de deprecados → `03-deprecaciones.md`
 
-| Archivo:línea | API deprecada (librería y versión) | ¿forRemoval? | Reemplazo aplicado | Por qué es equivalente | Estado (reemplazado / excepción + motivo) |
-|---|---|---|---|---|---|
+| Archivo:línea | API deprecada (librería y versión) | ¿forRemoval? | Reemplazo aplicado | Confirmado en (JAR y versión) | Por qué es equivalente | Estado (reemplazado / excepción + motivo) |
+|---|---|---|---|---|---|---|
 
 Sección aparte: elementos `@Deprecated` **propios** del proyecto (qué son, quién los usa,
 reemplazo indicado), que no se borran.
@@ -335,6 +352,8 @@ Lista de comprobación en `.agent-reports/deprecados/09-resumen-final.md`:
 - [ ] **Cero avisos de deprecación y cero APIs reemplazadas** (p. ej. `RestTemplate`) en el código,
       salvo las excepciones justificadas en `03-deprecaciones.md`.
 - [ ] Solo cambiaron archivos `.java`: ni propiedades, ni scripts de Gradle, ni otros archivos.
+- [ ] **Nada inventado:** cada clase/método nuevo usado en los reemplazos está confirmado con
+      `javap` en el JAR de la versión que tiene el proyecto (columna "Confirmado en").
 - [ ] **Ninguna dependencia ni plugin cambió:** `compileClasspath`, `runtimeClasspath` y
       `buildEnvironment` idénticos a la línea base.
 - [ ] JDK y Gradle sin cambios.
