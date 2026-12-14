@@ -16,11 +16,18 @@ Responde siempre en **español**.
 ## ORDEN DE TRABAJO
 1. **Leer TODO el código completo** y llevar la bitácora para no perder dónde quedó (Fase 1).
 2. **Pedir el entorno** (ruta y versión del JDK y de Gradle; no se descarga nada) y línea base (Fase 2).
-3. **Actualizar todas las dependencias** a su última versión **estable** y compatible (Fase 3).
+3. **Actualizar todas las dependencias** a su versión **estable más madura** y compatible; nunca
+   beta, RC, M, SNAPSHOT… (Fase 3).
 4. **Migrar y eliminar el código deprecado** manteniendo la misma funcionalidad (Fase 4.0–4.8).
 5. **Eliminar todos los comodines** por imports explícitos (Fase 4.9).
-6. **Crear los tests**, agregando las dependencias de test que hagan falta (Fases 5 y 6),
-   y configurar JaCoCo/Sonar (Fase 7). Verificación final (Fase 8).
+6. **Agregar las dependencias de test** que hagan falta (Fase 6.1).
+7. **Hacer los tests.** Si un test falla, se modifica **el código del test**, nunca el de
+   producción (Fases 5 y 6).
+8. **JaCoCo:** excluir lo que no se testea y **todo** el código SOAP generado, de todos los
+   generadores y de todas las carpetas donde se genera; revisarlo hasta estar seguro de que no
+   queda **ninguna** clase SOAP generada en la cobertura (Fase 7, Regla 16).
+9. **`sonar-project.properties`:** excluir lo mismo que JaCoCo, sí o sí (Fase 7.5).
+Verificación final (Fase 8).
 
 ## 0. REGLAS DE ORO (inviolables)
 
@@ -92,12 +99,12 @@ Responde siempre en **español**.
    se usa (Fase 4.9). Aplica a `src/main/**` y `src/test/**`; **nunca** al código generado.
    Los tests nuevos tampoco usan comodines.
 10. **Ninguna dependencia se queda sin actualizar ni con vulnerabilidades, sí o sí.**
-    - **Todas** las dependencias y plugins declarados (no solo Spring Boot) se suben a su última
-      versión estable compatible con el JDK y Gradle actuales. No se deja ninguna atrás "porque
+    - **Todas** las dependencias y plugins declarados (no solo Spring Boot) se suben a su versión
+      estable **más madura** (Fase 3.2) compatible con el JDK y Gradle actuales. No se deja ninguna atrás "porque
       funciona": la única razón válida para no llegar a la última es la incompatibilidad con el
       JDK/Gradle actuales (Regla 3) o que exija modificar un XML/XSD (Regla 12), y entonces se
       usa la más alta compatible.
-    - Las vulnerabilidades se atacan **actualizando** a la última versión estable (que trae las
+    - Las vulnerabilidades se atacan **actualizando** a la versión estable más madura (que trae las
       correcciones publicadas). No se consulta ninguna base de vulnerabilidades por URL
       (Regla 14). Si en el proyecto ya hay un reporte de Snyk (o el usuario lo entrega), se lee y
       se corrigen sus vulnerabilidades (Fase 3.5).
@@ -160,10 +167,18 @@ Responde siempre en **español**.
     - Es una librería propia de la organización (mismo grupo que el proyecto u otro grupo
       interno) cuyo cambio de comportamiento no se puede comprobar en local.
     No se toca su declaración, ni se le quitan deprecaciones o comodines de sus APIs **por
-    actualizarla**; si otra actualización la rompiera, se aplica la Regla 16. Se registra en la
+    actualizarla**; si otra actualización la rompiera, se aplica la Regla 17. Se registra en la
     sección **"Dependencias ignoradas"** de `03-plan-dependencias.md` y se le avisa al usuario en
     el resumen final, sin detener el trabajo.
-16. **Si algo exige romper una regla, te detienes**, lo explicas y preguntas al usuario.
+16. **Cero clases SOAP generadas en la cobertura. Regla de oro.** Todo el código generado a
+    partir de WSDL/XSD, de **todos** los generadores y de **todas** las carpetas donde se genere,
+    se excluye de JaCoCo y de `sonar-project.properties`. Lo revisas, en el reporte real de
+    JaCoCo, **hasta estar seguro** de que no queda ninguna clase SOAP generada (Fase 7.6); si
+    aparece una, la excluyes y vuelves a revisar. No das por terminada la Fase 7 mientras quede
+    una sola.
+    - Lo que **no se testea** (Fase 5) también se excluye de JaCoCo y de Sonar; lo que sí se puede
+      testear **no se excluye**: se le escriben tests.
+17. **Si algo exige romper una regla, te detienes**, lo explicas y preguntas al usuario.
 
 ---
 
@@ -281,17 +296,33 @@ Incluye además:
 - Reglas de negocio encontradas (con referencia a clase y método).
 - Dónde y cómo se usa cada librería de terceros (Jackson, JAXB, Spring WS, CXF, Feign, etc.).
 
-### 1.3 Detecta el código SOAP/XSD generado
-- Plugins/tareas de generación: `wsdl2java`, `cxf-codegen`, `xjc`, `jaxb`, `jaxb2`,
-  `axis`, `spring-ws` + XJC, tareas `ant` con `xjc`, `openapi-generator`.
-- Carpeta de salida (p. ej. `build/generated-sources/**`, `build/generated/**`,
-  `src/main/generated/**` o generado dentro de `src/main/java`).
-- Paquetes generados: de la configuración del plugin (`generatePackage`, `-p`, `packageName`),
+### 1.3 Detecta el código SOAP/XSD generado (TODOS los generadores y TODAS las carpetas)
+Busca en **todos** los scripts de Gradle (raíz, submódulos, `buildSrc`, scripts aplicados):
+- **Plugins de generación:** `com.github.bjornvester.wsdl2java`, `com.github.bjornvester.xjc`,
+  `io.mateo.cxf-codegen`, `no.nils.wsdl2java`, `org.unbroken-dome.xjc`, `com.intershop.gradle.jaxb`,
+  `com.github.jacobono.jaxb`, `org.openapi.generator` y cualquier otro con `wsdl`, `xjc`, `jaxb`,
+  `jaxws`, `cxf`, `axis` o `codegen` en su id.
+- **Tareas propias:** `ant.xjc`, `ant.wsimport`, `ant.taskdef` con XJC/WsImport, tareas `JavaExec`
+  que ejecuten `com.sun.tools.xjc.XJCFacade`, `com.sun.tools.ws.WsImport`,
+  `org.apache.cxf.tools.wsdlto.WSDLToJava`, `org.apache.axis2.wsdl.WSDL2Java`, y configuraciones
+  como `xjc`, `jaxb`, `wsimport`, `cxfCodegen`.
+- **Carpetas de salida:** la que declare cada plugin/tarea y **toda** carpeta agregada a
+  `sourceSets` (`srcDir`, `srcDirs`), p. ej. `build/generated-sources/**`, `build/generated/**`,
+  `src/generated/**`, `src/main/generated/**`. Tras compilar (Fase 2.4) lista los `srcDirs`
+  reales de cada `sourceSet` y revisa cualquiera distinto de `src/main/java`.
+- **Código generado dentro de `src/main/java`** (copiado a mano o generado ahí): clases con
+  cabeceras como *"generated by the JavaTM Architecture for XML Binding"*, *"Generated by Apache
+  CXF"*, *"This class was generated by the JAX-WS RI"*, o con `@Generated`
+  (`jakarta.annotation.Generated`, `javax.annotation.Generated`,
+  `javax.annotation.processing.Generated`) más anotaciones JAXB/JAX-WS (`@XmlType`,
+  `@XmlRootElement`, `@XmlRegistry` → `ObjectFactory`, `@XmlSchema` → `package-info`,
+  `@XmlEnum`, `@WebServiceClient`, interfaces `@WebService` generadas).
+- **Paquetes generados:** de la configuración del plugin (`generatePackage`, `-p`, `packageName`),
   de los `.xjb` (`<jaxb:package name="...">`) o, si no hay, del `targetNamespace` del
   WSDL/XSD según las reglas de nombres de JAXB.
-- Se confirma en la línea base (Fase 1.4), tras compilar, listando lo que realmente se generó
-  (clases con `ObjectFactory`, `package-info`, `@XmlType`, `@XmlRootElement`, `@WebService`,
-  `@Generated`).
+- Se confirma en la línea base (Fase 2.4), tras compilar, listando lo que realmente se generó.
+- **No confundas** clases SOAP **escritas a mano** (endpoints `@Endpoint`, clientes, configuración)
+  con generadas: las escritas a mano se testean y no se excluyen.
 - **Inventario SOAP completo (Regla 13)** en `.agent-reports/01b-inventario-soap.md`: archivos
   WSDL/XSD/XJB (**intocables**, Regla 12), paquetes generados, bloque y tareas del plugin en
   Gradle, librerías y plugins SOAP con su versión, y clases SOAP escritas a mano (endpoints,
@@ -397,15 +428,44 @@ Lista cada plugin y dependencia **declarada** (directa), con su versión actual 
 gestionada por el BOM de Spring Boot / `io.spring.dependency-management` / `platform(...)`.
 
 ### 3.2 Determina la versión destino (solo con Gradle, sin URLs)
-No abres ninguna página (Regla 14). La última versión estable de cada dependencia se obtiene
+No abres ninguna página (Regla 14). La versión estable **más madura** de cada dependencia se obtiene
 con Gradle, que consulta los repositorios **ya configurados** en el proyecto (Maven Central,
 Nexus, Artifactory…), con un init script temporal **fuera del repositorio** que no modifica el
 build.
 
 **1. Crea `<TEMP>/agent-versiones.gradle`:**
 ```groovy
-// Lista las versiones ESTABLES publicadas de cada dependencia declarada. No modifica el proyecto.
+// Lista las versiones ESTABLES publicadas SOLO de las dependencias que se van a actualizar
+// (las que declaran versión; las gestionadas por un BOM se omiten) y calcula la MÁS MADURA.
+// No modifica el proyecto.
 def inestable = ~/(?i).*[.\-_](snapshot|alpha|a\d+|beta|b\d+|rc|cr|m\d+|milestone|preview|pre|ea|dev|incubating|nightly)([.\-_]?\d+)*([.\-_].*)?$/
+def nums = { String v -> def m = (v =~ /^(\d+(?:\.\d+)*)/); m.find() ? m.group(1).tokenize('.')*.toLong() : [] }
+def sufijo = { String v -> v.replaceFirst(/^\d+(\.\d+)*/, '') }
+def cmp = { List a, List b ->
+    for (i in 0..<Math.max(a.size(), b.size())) {
+        def x = i < a.size() ? a[i] : 0L; def y = i < b.size() ? b[i] : 0L
+        if (x != y) return x <=> y
+    }
+    0
+}
+// Más madura: si la versión menor (x.y) más nueva ya tiene algún parche (x.y.1 o mayor), su último
+// parche; si solo tiene x.y.0 (recién salida), la más alta de la versión menor anterior.
+// Misma familia que la actual (-jre, .Final…). Nunca más baja que la actual.
+def masMadura = { List estables, String actual ->
+    def familia = estables.findAll { sufijo(it).equalsIgnoreCase(sufijo(actual)) } ?: estables
+    def act = nums(actual)
+    def elegibles = familia.findAll { cmp(nums(it), act) >= 0 }
+    if (!elegibles) return actual
+    if (act.size() >= 2) {
+        def grupos = elegibles.groupBy { def n = nums(it); n.size() >= 2 ? "${n[0]}.${n[1]}" : "${n[0]}" }
+        def lineas = grupos.values().toList()          // de la más nueva a la más vieja
+        def nueva = lineas[0]
+        def tieneParche = nueva.any { def n = nums(it); n.size() >= 3 && n[2] >= 1 }
+        if (!tieneParche && lineas.size() > 1) return lineas[1][0]
+        return nueva[0]
+    }
+    elegibles[0]
+}
 
 allprojects { p ->
     p.tasks.register('agentVersiones') {
@@ -413,12 +473,15 @@ allprojects { p ->
             def coords = [] as LinkedHashSet
             p.configurations.each { c ->
                 c.dependencies.withType(ExternalModuleDependency).each { d ->
-                    if (d.group && d.name) coords << "${d.group}:${d.name}|${d.version ?: 'BOM'}"
+                    if (d.group && d.name && d.version) coords << "${d.group}:${d.name}|${d.version}"
                 }
             }
-            // Coordenadas extra (p. ej. marcadores de plugins): -PagentExtra=g:a,g:a
+            // Coordenadas extra (p. ej. marcadores de plugins): -PagentExtra=g:a:versiónActual,g:a:versiónActual
             def extra = p.findProperty('agentExtra')
-            if (extra) extra.toString().split(',').each { coords << "${it.trim()}|?" }
+            if (extra) extra.toString().split(',').each {
+                def t = it.trim().tokenize(':')
+                coords << "${t[0]}:${t[1]}|${t.size() > 2 ? t[2] : '0'}"
+            }
 
             coords.each { entry ->
                 def (ga, actual) = entry.split('\\|')
@@ -431,7 +494,9 @@ allprojects { p ->
                 }
                 conf.incoming.artifactView { it.lenient(true) }.files.files   // resuelve sin fallar
                 def estables = candidatas.findAll { !(it ==~ inestable) }
-                println "AGENT|${p.path}|${ga}|actual=${actual}|ultimaEstable=${estables ? estables[0] : 'NO-ENCONTRADA'}|estables=${estables.take(20).join(',')}"
+                def ultima = estables ? estables[0] : 'NO-ENCONTRADA'
+                def madura = estables ? masMadura(estables, actual) : 'NO-ENCONTRADA'
+                println "AGENT|${p.path}|${ga}|actual=${actual}|masMadura=${madura}|ultimaEstable=${ultima}|estables=${estables.take(20).join(',')}"
             }
         }
     }
@@ -442,8 +507,10 @@ allprojects { p ->
 ```
 GRADLE agentVersiones --init-script <TEMP>/agent-versiones.gradle --no-configuration-cache -q
 ```
-Cada línea `AGENT|...` da la versión actual, la última estable y las estables anteriores
-(de mayor a menor), por módulo.
+Cada línea `AGENT|...` da la versión actual, la **más madura** (`masMadura`), la última estable
+(`ultimaEstable`, solo informativa) y las estables anteriores (de mayor a menor), por módulo. **Con esta lista termina la búsqueda de versiones:** no se busca
+ni se navega nada más para decidir a qué versión subir. Solo se consultan las dependencias que se
+van a actualizar (las que declaran versión); las gestionadas por un BOM siguen al BOM.
 
 **3. Plugins de Gradle:** sus versiones están en el repositorio de plugins, no en los de
 dependencias. Crea un proyecto temporal **fuera del repositorio** (`<TEMP>/agent-plugins/`) con
@@ -452,17 +519,31 @@ un `settings.gradle` (`rootProject.name = 'agent-plugins'`) y un `build.gradle` 
 `settings.gradle` del proyecto (o `gradlePluginPortal()` si el proyecto no declara ninguno), y
 ejecuta allí el mismo script pasando los marcadores de plugin:
 ```
-GRADLE -p <TEMP>/agent-plugins agentVersiones --init-script <TEMP>/agent-versiones.gradle --no-configuration-cache -q -PagentExtra=org.springframework.boot:org.springframework.boot.gradle.plugin,io.spring.dependency-management:io.spring.dependency-management.gradle.plugin
+GRADLE -p <TEMP>/agent-plugins agentVersiones --init-script <TEMP>/agent-versiones.gradle --no-configuration-cache -q -PagentExtra=org.springframework.boot:org.springframework.boot.gradle.plugin:4.0.0,io.spring.dependency-management:io.spring.dependency-management.gradle.plugin:1.1.7
 ```
-(marcador = `<id del plugin>:<id del plugin>.gradle.plugin`). Si las credenciales del repositorio
+(marcador = `<id del plugin>:<id del plugin>.gradle.plugin:<versión actual del plugin>`; la versión
+actual hace falta para calcular la más madura sin bajar de versión). Si las credenciales del repositorio
 están en el `gradle.properties` del proyecto, pásalas con `-P` en lugar de copiar el archivo.
 Al terminar, borra la carpeta temporal.
 
-**4. Elige la versión destino:**
-1. **Primero el framework principal** (Spring Boot): su `ultimaEstable` (ej.: `4.1.3 → 4.2.0`).
+**4. Elige la versión destino = la MÁS MADURA (`masMadura`):**
+- **Criterio:** si la versión menor (`x.y`) más nueva **ya tiene al menos un parche** publicado
+  (`x.y.1` o mayor), su último parche. Si solo tiene `x.y.0` (recién salida, todavía no madura),
+  la versión más alta de la **versión menor anterior**. Siempre de la misma familia que la actual y
+  nunca más baja que la actual.
+- Ejemplo (Spring Boot, actual `4.0.0`; publicadas `4.0.0–4.0.x`, `4.1.0–4.1.3`, `4.2.0`):
+  destino **`4.1.3`** (la 4.2 solo tiene `4.2.0`). Cuando salga `4.2.1`, el destino será `4.2.1`.
+- Si el proyecto ya está en la línea más nueva (p. ej. `4.2.0`), no baja: se queda en el último
+  parche de su línea.
+- Otros ejemplos: Hibernate `6.4.0.Final` con `7.0.0.Final` recién salida → `6.6.1.Final`;
+  Guava `32.0.0-jre` con `34.0.0-jre` recién salida → `33.1.0-jre` (nunca `-android`).
+- Si la dependencia no usa versiones `x.y.z` (p. ej. fechas), `masMadura` = la última estable.
+- `ultimaEstable` se anota en el reporte solo como información.
+
+1. **Primero el framework principal** (Spring Boot): su `masMadura` (ej.: `4.0.0 → 4.1.3`).
 2. **Dependencias gestionadas por el BOM:** se quita la versión explícita y la decide el BOM
    (salvo una versión fijada con motivo documentado).
-3. **Resto de dependencias y plugins:** su `ultimaEstable`, respetando la familia de la versión
+3. **Resto de dependencias y plugins:** su `masMadura`, respetando la familia de la versión
    (Regla 7). Incluye plugins de generación SOAP/XSD, `jacoco` (`toolVersion`), `org.sonarqube`,
    `dependency-management`, Lombok, MapStruct, etc.
 4. **Compatibilidad con el JDK y Gradle actuales (Regla 3), comprobada en local:**
@@ -470,8 +551,8 @@ Al terminar, borra la carpeta temporal.
      → `major version`; 61 = Java 17, 65 = Java 21, 69 = Java 25) no puede ser mayor que la del
      JDK del usuario.
    - Gradle: si al compilar el plugin falla pidiendo una versión de Gradle mayor, no es compatible.
-   - Si no es compatible, baja a la **siguiente estable** de la lista (primero el último parche de
-     la misma línea menor, después la línea anterior) y repite. Nunca se actualiza el JDK ni Gradle.
+   - Si no es compatible, baja a la **siguiente estable** de la lista (el último parche de la
+     línea menor anterior) y repite. Nunca se actualiza el JDK ni Gradle.
 5. **Nunca se escribe a mano una versión que no haya salido en la lista de `estables`.**
 6. **Dependencia que no conoces (Regla 15):** si aparece `NO-ENCONTRADA`, es un JAR local, su
    versionado no es claro o no se puede estudiar, **se ignora** (versión actual sin cambios) y se
@@ -493,11 +574,12 @@ BOM de Spring Boot):
 ### 3.4 Reporte de plan → `.agent-reports/03-plan-dependencias.md`
 
 **Cada** dependencia y plugin declarado aparece en la tabla (Regla 10). Ninguna fila puede
-quedar con "Destino = Actual" salvo que ya esté en la última versión estable o que la última
-sea incompatible con el JDK/Gradle actuales (y entonces se indica cuál es la más alta compatible).
+quedar con "Destino = Actual" salvo que ya esté en su versión más madura, que la más madura sea
+incompatible con el JDK/Gradle actuales (y entonces se indica cuál es la más alta compatible) o que
+sea una dependencia ignorada (Regla 15).
 
-| Dependencia/Plugin | Actual | Última publicada | Destino | Acción (actualizar / quitar versión / eliminar / sustituir / ya en la última / ignorada) | Motivo si Destino ≠ Última | Cambios incompatibles | Fuente |
-|---|---|---|---|---|---|---|---|
+| Dependencia/Plugin | Actual | Más madura | Última estable (informativa) | Destino | Acción (actualizar / quitar versión / eliminar / sustituir / ya en la última / ignorada) | Motivo si Destino ≠ Última | Cambios incompatibles | Fuente |
+|---|---|---|---|---|---|---|---|---|
 
 Agrega al final del archivo la sección **"Dependencias ignoradas"** (Regla 15):
 
@@ -550,7 +632,8 @@ vulnerabilidad (directas y transitivas forzadas), escribes una entrada en
 y se cierra **después** de verificarla. Aunque no haga falta cambiar código, la entrada existe.
 
 **Cómo se estudia la dependencia:**
-- **Sin URLs** (Regla 14): todo se estudia con archivos locales que descarga Gradle.
+- **Sin URLs** (Regla 14): todo se estudia con el **código local** que descarga Gradle; nunca se
+  navega para estudiar una dependencia.
 - Su código fuente: compara las clases que usa el proyecto entre la versión anterior y la nueva
   (ambos `-sources.jar`; extrae solo esas clases y haz `diff`). Si el `-sources.jar` no está en la
   caché, pídeselo a Gradle con una configuración temporal del init script
@@ -601,7 +684,7 @@ funcionalidad del proyecto queda **exactamente igual**. Si la nueva versión cam
 comportamiento que el proyecto usaba (un default, un formato, una excepción), se configura o se
 adapta el código para que el resultado siga siendo el original. Si no es posible conservarlo,
 no se fuerza: se queda en la versión más alta que lo conserve, se documenta en la entrada y se
-aplica la Regla 16.
+aplica la Regla 17.
 
 ### 4.1 Compila y recoge todos los errores
 ```
@@ -667,7 +750,7 @@ compilación ni los tests) y la aplicación vuelve al valor por defecto. Esto se
    - Si tiene `deprecation.level = error` o ya no existe en la versión nueva → busca su
      reemplazo en los metadatos de configuración y en el código fuente de la autoconfiguración
      (`-sources.jar`) y aplícalo con el mismo efecto. Si no hay forma de
-     conservar el efecto, aplica la Regla 16.
+     conservar el efecto, aplica la Regla 17.
    - Si cambió de tipo o de unidad (p. ej. de milisegundos a `Duration`), conviértela para que
      el valor efectivo sea el mismo.
 3. **Valores por defecto:** para las propiedades de las funcionalidades que usa el proyecto
@@ -935,7 +1018,10 @@ Construye **una sola lista** con, sin duplicados, y comentada por grupo:
 3. Configuración, constantes y `*Application`.
 4. Lo que ya excluía `sonar-project.properties`.
 
-No excluyas clases con lógica de negocio solo para subir la cobertura.
+5. **Todo lo que la Fase 5 marcó como "no se testea"**, y nada más.
+
+Cada patrón de la lista lleva un comentario con el motivo. No excluyas clases con lógica de
+negocio solo para subir la cobertura: si una clase testeable quedó sin tests, se le escriben.
 Nota: las clases de test nunca están en `classDirectories` de `main`, por lo que no hace falta
 excluirlas; si el proyecto tiene clases de soporte de test dentro de `src/main`, exclúyelas.
 
@@ -1045,15 +1131,43 @@ tasks.check { dependsOn(tasks.jacocoTestCoverageVerification) }
 En proyectos multi‑módulo, aplica la configuración en cada módulo con código (o en una
 convención común) y, si se usa reporte agregado, aplica la lista también ahí.
 
-### 7.5 Sincroniza `sonar-project.properties`
-Sin borrar nada de lo existente:
-- Añade a `sonar.coverage.exclusions` los patrones de **fuente** equivalentes a lo agregado en
-  JaCoCo (SOAP generado y base de datos), p. ej. `**/com/<paquete>/xsd/**`, `**/repository/**`.
-- Si el código generado cae dentro de `sonar.sources`, añádelo también a `sonar.exclusions`
-  y `sonar.cpd.exclusions`.
+### 7.5 Sincroniza `sonar-project.properties` (sí o sí)
+Sin borrar ni reordenar nada de lo existente:
+- **Cada** patrón de la lista de JaCoCo (7.2) tiene su equivalente de **fuente** en
+  `sonar.coverage.exclusions` (p. ej. `com/<paquete>/xsd/**` → `**/com/<paquete>/xsd/**`;
+  `**/*Repository*.class` → `**/*Repository*.java`). Lo que no se testea, Sonar tampoco lo cuenta.
+- El código SOAP **generado** va además en `sonar.exclusions` y `sonar.cpd.exclusions` (para que
+  no se escanee), incluidas sus carpetas de salida si están dentro de `sonar.sources`.
 - Asegura `sonar.coverage.jacoco.xmlReportPaths=build/reports/jacoco/test/jacocoTestReport.xml`
   (o la ruta real del reporte).
-- Registra el diff en `.agent-reports/04-jacoco-sonar.md`.
+- Registra en `.agent-reports/04-jacoco-sonar.md` una tabla de correspondencia:
+
+  | Motivo | Patrón JaCoCo (clases) | Patrón Sonar (`sonar.coverage.exclusions`) | ¿También en `sonar.exclusions`? |
+  |---|---|---|---|
+
+  Ninguna fila puede quedar sin su patrón de Sonar.
+
+### 7.6 Revisión hasta estar seguro: cero SOAP generado en la cobertura (Regla 16)
+Repite este ciclo hasta que los tres chequeos salgan vacíos:
+```
+GRADLE clean test jacocoTestReport
+```
+1. **Clases del reporte:** extrae todas las clases de
+   `build/reports/jacoco/test/jacocoTestReport.xml`
+   (Linux/macOS: `grep -o '<class name="[^"]*"' build/reports/jacoco/test/jacocoTestReport.xml`;
+   PowerShell: `Select-String -Path build\reports\jacoco\test\jacocoTestReport.xml -Pattern '<class name="([^"]*)"' -AllMatches | ForEach-Object { $_.Matches | ForEach-Object { $_.Groups[1].Value } }`)
+   y crúzalas con el inventario SOAP (`01b-inventario-soap.md`): **ninguna** clase de los paquetes
+   o carpetas generadas puede aparecer.
+2. **Anotaciones en el bytecode:** revisa con `"<JDK>/bin/javap" -v` las clases que siguen en el
+   reporte; si alguna lleva `jakarta/xml/bind/annotation/XmlType`, `XmlRootElement`,
+   `XmlRegistry`, `XmlSchema`, `XmlEnum`, `jakarta/xml/ws/WebServiceClient` (o sus equivalentes
+   `javax/...`) y **no** es una clase escrita a mano del inventario, es generada → exclúyela.
+3. **Clases sin cubrir:** toda clase del reporte con 0 % de cobertura debe ser testeable (→ se
+   le escriben tests) o de la lista "no se testea" (→ se excluye en JaCoCo **y** en Sonar).
+   Ninguna queda en medio.
+
+Si algo aparece: agrega el patrón en JaCoCo (7.2–7.4) **y** en Sonar (7.5), y vuelve a empezar
+el ciclo. Registra cada vuelta en `04-jacoco-sonar.md` (qué apareció y qué patrón lo excluyó).
 
 ---
 
@@ -1082,7 +1196,7 @@ Comprueba y deja constancia en `.agent-reports/06-resumen-final.md`:
 - [ ] Cada cambio en `src/main/**` está justificado en `03-cambios-codigo-produccion.md`.
 - [ ] Tabla final de dependencias (antes → después) y dependencias eliminadas.
 - [ ] **Ninguna dependencia ni plugin sin actualizar:** cada fila de `03-plan-dependencias.md`
-      está en la última versión estable o en la más alta compatible con el JDK/Gradle actuales.
+      está en su versión más madura o en la más alta compatible con el JDK/Gradle actuales.
 - [ ] **Vulnerabilidades:** si había reporte de Snyk, cada vulnerabilidad está corregida o
       justificada en `03b-vulnerabilidades.md`; si no había, el resumen recomienda usar
       `snyk-vulnerability-fixer`.
@@ -1104,6 +1218,10 @@ Comprueba y deja constancia en `.agent-reports/06-resumen-final.md`:
 - [ ] Sección "Verificar en ambiente" completa en `05-hallazgos.md`.
 - [ ] **SOAP:** librerías y plugins SOAP actualizados; código SOAP generado idéntico a la línea
       base; pruebas de caracterización del XML SOAP en verde sin cambiar sus aserciones.
+- [ ] **Cero SOAP generado en la cobertura:** el último ciclo de la Fase 7.6 salió vacío en sus
+      tres chequeos.
+- [ ] **Sonar sincronizado:** cada exclusión de JaCoCo tiene su equivalente en
+      `sonar.coverage.exclusions`, y el SOAP generado está también en `sonar.exclusions`.
 - [ ] **XML/XSD intactos:** las huellas SHA‑256 de todos los `*.xml`, `*.xsd`, `*.wsdl` y
       `*.xjb` son idénticas a `<TEMP>/agent-baseline-xml.sha256` (mismos archivos, mismo
       contenido, ninguno nuevo ni borrado), y `git status` no muestra ninguno modificado.

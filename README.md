@@ -28,14 +28,16 @@ Colección de agentes personalizados (custom agents) para GitHub Copilot.
 > ⚠️ **Solo funciona con proyectos en Java** que usan Gradle. Las pruebas que genera son en Java (JUnit 5, Mockito, AssertJ). No es para proyectos en otros lenguajes (Kotlin, Scala, Groovy) ni para proyectos con Maven.
 
 ### Qué hace (en este orden)
-1. **Lee todo el código completo**, de la primera a la última línea, y lleva una bitácora para no perder dónde se quedó. Documenta la funcionalidad de producción y hace inventario de SOAP y de acceso a base de datos.
+1. **Lee todo el código completo**, de la primera a la última línea, y lleva una bitácora para no perder dónde se quedó. Documenta la funcionalidad de producción y hace inventario de SOAP (todos los generadores y carpetas) y de acceso a base de datos.
 2. **Pide el entorno:** ruta y versión del JDK y de Gradle, y las verifica. No los descarga ni los actualiza. Guarda una línea base.
-3. **Actualiza todas las dependencias** y plugins a su última versión **estable** y compatible (nunca beta, RC, M, SNAPSHOT…), usando solo Gradle y tus repositorios configurados, **sin abrir URLs**. Las dependencias que no puede conocer (internas, JAR locales, versionado poco claro) las **ignora y te avisa el motivo**.
+3. **Actualiza todas las dependencias** y plugins a su versión **estable más madura** y compatible (nunca beta, RC, M, SNAPSHOT…), usando solo Gradle y tus repositorios configurados, **sin abrir URLs**. Si la versión menor más nueva acaba de salir (solo `x.y.0`), se queda en la anterior. Las dependencias que no puede conocer las **ignora y te avisa el motivo**.
 4. **Migra y elimina el código deprecado** manteniendo la misma funcionalidad (por ejemplo, Jackson 2 → 3), migra propiedades renombradas y revisa a fondo la persistencia.
 5. **Elimina los imports con comodín** (`*`) por imports explícitos, comprobando que el bytecode quede idéntico.
-6. **Crea los tests** (JUnit 5, Mockito, AssertJ) para todo lo que tiene lógica, agregando las dependencias de test que hagan falta (solo en `testImplementation`/`testRuntimeOnly`). Si un test falla, **no** modifica el código de producción.
-7. **JaCoCo y Sonar:** excluye el código SOAP generado, el acceso a base de datos y la configuración, a partir de `sonar-project.properties`.
-8. **Verificación final:** build completo y una lista de comprobación.
+6. **Agrega las dependencias de test** que hagan falta (solo en `testImplementation`/`testRuntimeOnly`).
+7. **Crea los tests** (JUnit 5, Mockito, AssertJ) para todo lo que tiene lógica. Si un test falla, modifica **el test**, nunca el código de producción.
+8. **JaCoCo:** excluye lo que no se testea y **todo** el código SOAP generado; revisa el reporte real una y otra vez hasta que no quede **ninguna** clase SOAP generada.
+9. **`sonar-project.properties`:** excluye lo mismo que JaCoCo, sí o sí, y el SOAP generado también del escaneo.
+10. **Verificación final:** build completo y una lista de comprobación.
 
 ### Reglas principales
 - No altera la funcionalidad de producción.
