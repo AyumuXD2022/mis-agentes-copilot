@@ -6,6 +6,7 @@ Colección de agentes personalizados (custom agents) para GitHub Copilot.
 
 | Agente | Para qué sirve |
 |---|---|
+| [`java-deprecated-cleaner`](agents/java-deprecated-cleaner.agent.md) | **Solo Java + Gradle.** Hace una sola cosa: actualiza el **código Java** deprecado o reemplazado por una API nueva (p. ej. `RestTemplate` → `RestClient`) con reemplazos que ya existen en las versiones actuales, **sin cambiar la funcionalidad de producción ni actualizar dependencias**. |
 | [`snyk-vulnerability-fixer`](agents/snyk-vulnerability-fixer.agent.md) | Lee los reportes de Snyk y todo el build de Gradle, te muestra a qué versión subirá cada dependencia vulnerable y, cuando lo apruebas, aplica las correcciones **sin cambiar la funcionalidad de producción**. |
 
 ## Cómo instalar un agente
@@ -19,6 +20,28 @@ Colección de agentes personalizados (custom agents) para GitHub Copilot.
    ```
 2. Abre Copilot Chat en tu IDE (VS Code, IntelliJ o Eclipse).
 3. Elige el agente en el selector de agentes del chat.
+
+---
+
+## java-deprecated-cleaner
+
+> ⚠️ **Solo para proyectos en Java con Gradle.** Hace **una sola cosa**: actualizar el código Java deprecado o reemplazado por una API nueva. Solo código: no toca propiedades ni scripts de Gradle.
+
+### Qué hace (en este orden)
+1. **Lee todo el código completo**, de la primera a la última línea, con una bitácora para no perder dónde se quedó.
+2. **Pide el entorno:** la ruta y la versión del JDK y de Gradle, sin descargar nada. Guarda una línea base.
+3. **Detecta en el código** lo marcado `@Deprecated` (`-Xlint:deprecation`) y las APIs ya reemplazadas por otra nueva aunque no estén marcadas, como `RestTemplate` → `RestClient`.
+4. **Reemplaza cada uso** por su equivalente que ya exista en las versiones actuales, estudiando el código fuente local de ambos. Para `RestTemplate` → `RestClient` copia la misma configuración (fábrica HTTP, pool, timeouts, interceptores, convertidores, manejo de errores y codificación de URL). Si no da exactamente el mismo resultado, lo deja y lo documenta.
+5. **Verifica** que todo compile, que los tests sigan pasando y que no quede ningún aviso de deprecación.
+
+### Reglas principales
+- No altera la funcionalidad de producción ni hace ningún otro cambio.
+- No actualiza dependencias, plugins, JDK ni Gradle.
+- **Nunca hace commit ni push.**
+- **Nunca modifica archivos XML, XSD, WSDL ni XJB**, ni el código generado.
+- **No abre URLs:** estudia las APIs con el código local que descarga Gradle.
+- Los `@Deprecated` propios del proyecto no se borran; solo se migran sus usos internos.
+- Documenta todo en `.agent-reports/deprecados/`. **La bitácora nunca se sube:** queda excluida en `.gitignore` y el agente comprueba al final que git la ignora.
 
 ---
 
